@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Site image optimizer</title>
+<style>
+:root{color-scheme:light}
+body{margin:0;background:#eef2f6;color:#17212b;font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{background:#fff;border-bottom:1px solid #d5dde6;padding:12px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+h1{font-size:18px;margin:0 auto 0 0}
+button,select{font:inherit;padding:7px 14px;border-radius:8px;border:1px solid #b9c5d2;background:#fff;color:inherit;cursor:pointer}
+button.main{background:#1463d8;border-color:#1463d8;color:#fff}
+button:disabled{opacity:.4;cursor:default}
+button.link{border:0;background:none;padding:0;color:#1463d8;text-align:left}
+main{max-width:1000px;margin:20px auto;padding:0 16px}
+#status{white-space:pre-wrap}
+.scroll{overflow-x:auto;background:#fff;border-radius:8px}
+table{border-collapse:collapse;width:100%}
+th,td{padding:8px 12px;border-bottom:1px solid #e3e9ef;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+dialog{border:0;border-radius:12px;max-width:92vw}
+dialog img{max-width:42vw;max-height:65vh}
+figure{display:inline-block;margin:6px;vertical-align:top}
+#drop{border:2px dashed #8fa3b8;border-radius:8px;background:#fff;padding:32px 16px;text-align:center}
+#drop.over{border-color:#1463d8;background:#e3efff}
+button:not(.link){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px}
+button svg{width:20px;height:20px;fill:currentColor;flex:none}
+footer{max-width:1000px;margin:24px auto;padding:0 16px;color:#51606f;font-size:13px}
+@media(max-width:600px){
+header{display:grid;grid-template-columns:1fr 1fr;padding:12px}
+h1,header label,#pick,#run{grid-column:1/-1}
+header label{display:flex;justify-content:space-between;align-items:center;gap:8px}
+}
+</style></head><body>
+<header>
+<h1>Site image optimizer</h1>
+<label>Max width <select id="width"><option value="1920">1920 px</option><option value="1200">1200 px</option><option value="800">800 px</option><option value="0">Keep size</option></select></label>
+<label>Quality <input id="quality" type="range" min="50" max="95" value="80"> <output id="qv">80</output></label>
+<button id="pick" class="main"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4,20q-0.82,0-1.41-0.59T2,18V6Q2,5.18 2.59,4.59T4,4h6l2,2h8q0.83,0 1.41,0.59Q22,7.18 22,8H11.18l-2-2H4V18l2.4-8H23.5l-2.57,8.57q-0.2,0.65-0.74,1.04T19,20H4Zm2.1-2H19l1.8-6H7.9L6.1,18Zm0,0l1.8-6L6.1,18ZM4,8V6V8Z"/></svg>Choose site folder</button>
+<button id="run" class="main" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>Optimize ticked</button>
+<button id="undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7,19V17h7.1q1.57,0 2.74-1T18,13.5T16.84,11T14.1,10H7.8l2.6,2.6L9,14L4,9L9,4l1.4,1.4L7.8,8h6.3q2.43,0 4.16,1.57T20,13.5t-1.74,3.93Q16.53,19 14.1,19H7Z"/></svg>Undo last run</button>
+<button id="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13,15.75v-1.5h4v1.5H13ZM14.5,21V19.75H13v-1.5h1.5V17H16v4H14.5ZM17,19.75v-1.5h4v1.5H17ZM18,17V13h1.5v1.25H21v1.5H19.5V17H18Zm2.78-7H18.7q-0.65-2.2-2.47-3.6T12,5Q9.08,5 7.04,7.04T5,12q0,1.8 0.81,3.3T8,17.75V15h2v6H4V19H6.35Q4.8,17.75 3.9,15.94T3,12q0-1.88 0.71-3.51T5.64,5.64Q6.85,4.42 8.49,3.71T12,3q3.23,0 5.66,1.99Q20.1,6.97 20.78,10Z"/></svg>Reset</button>
+</header>
+<main>
+<div id="drop">Drag your whole site folder here, or press Choose site folder</div>
+<p id="status">Choose a copy of your website folder. JPG and PNG images are converted to WebP. Nothing changes until you press Optimize ticked. Works in Chrome and Edge on a computer.</p>
+<div class="scroll"><table id="table"></table></div>
+</main>
+<footer><strong>Use at your own risk.</strong> This free tool is provided “as is”, without warranty of any kind. It changes files on your device, so keep a separate backup and check the results before publishing. You are responsible for how you use it and for having the right to edit the files. To the extent the law allows, the maker is not liable for any loss or damage from its use.</footer>
+<dialog id="view"><div id="pair"></div><form method="dialog"><button>Close</button></form></dialog>
+<script>
+const $=id=>document.getElementById(id);
+const PREFIX='_originals_';
+let root,images=[],texts=[];
+const say=t=>$('status').textContent=t;
+const kb=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.ceil(n/1024)+' KB';
+$('quality').oninput=e=>$('qv').value=e.target.value;
+
+async function walk(dir,path=''){
+  const out=[];
+  for await(const [name,h] of dir.entries()){
+    if(name.startsWith(PREFIX)||name==='node_modules'||name.startsWith('.'))continue;
+    if(h.kind==='directory')out.push(...await walk(h,path+name+'/'));
+    else out.push({path:path+name,h});
+  }
+  return out;
+}
+async function dirOf(base,path,create){
+  const parts=path.split('/');const name=parts.pop();
+  for(const p of parts)base=await base.getDirectoryHandle(p,{create});
+  return [base,name];
+}
+async function read(base,path){const [d,n]=await dirOf(base,path);return (await d.getFileHandle(n)).getFile()}
+async function write(base,path,data){
+  const [d,n]=await dirOf(base,path,true);
+  const w=await (await d.getFileHandle(n,{create:true})).createWritable();
+  await w.write(data);await w.close();
+}
+async function remove(base,path){const [d,n]=await dirOf(base,path);await d.removeEntry(n)}
+const decode=async f=>new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await f.arrayBuffer());
+
+function resolve(from,ref){
+  if(/^([a-z]+:|\/\/|#)/i.test(ref))return null;
+  let p=ref.split(/[?#]/)[0];
+  try{p=decodeURIComponent(p)}catch{}
+  const out=p.startsWith('/')?[]:from.split('/').slice(0,-1);
+  for(const s of p.split('/')){
+    if(s==='..')out.pop();else if(s&&s!=='.')out.push(s);
+  }
+  return out.join('/');
+}
+// Calls fn for every image path in HTML or CSS and returns the edited text
+function mapRefs(text,fn){
+  return text
+    .replace(/(\s(?:src|href|poster|data-src)\s*=\s*)(["'])(.*?)\2/gi,(m,a,q,v)=>a+q+fn(v)+q)
+    .replace(/(\s(?:data-)?srcset\s*=\s*)(["'])([\s\S]*?)\2/gi,(m,a,q,v)=>a+q+v.split(',').map(s=>s.replace(/\S+/,fn)).join(',')+q)
+    .replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi,(m,q,v)=>'url('+q+fn(v)+q+')');
+}
+
+$('pick').onclick=async()=>{
+  if(!window.showDirectoryPicker)return say('This browser can’t save into folders. Open this file in Chrome or Edge.');
+  try{root=await showDirectoryPicker({mode:'readwrite'})}catch{return}
+  await scan();
+};
+// Drag and drop anywhere on the page
+addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)$('drop').classList.remove('over')});
+addEventListener('drop',async e=>{
+  e.preventDefault();$('drop').classList.remove('over');
+  if($('pick').disabled)return say('Please wait until the current job finishes.');
+  const item=[...e.dataTransfer.items].find(i=>i.kind==='file');
+  if(!item?.getAsFileSystemHandle||!window.showDirectoryPicker)return say('This browser can’t save into folders. Open this file in Chrome or Edge.');
+  try{
+    const handle=await item.getAsFileSystemHandle();
+    if(handle?.kind!=='directory')return say('Drop the whole site folder, not single files.');
+    if(await handle.requestPermission({mode:'readwrite'})!=='granted')return say('Permission to edit the folder was not given.');
+    root=handle;
+  }catch(err){return say('Could not open that folder ('+err.message+'). Use Choose site folder instead.')}
+  await scan();
+});
+$('width').onchange=$('quality').onchange=()=>root&&scan();
+
+async function scan(){
+  const controls=['pick','run','undo','reset','width','quality'];
+  controls.forEach(i=>$(i).disabled=true);
+  try{
+    say('Scanning…');
+    const files=await walk(root);
+    texts=[];images=[];const skipped=[];
+    for(const f of files.filter(f=>/\.(html?|css|js|mjs|json|md|xml|svg|php|webmanifest)$/i.test(f.path))){
+      try{texts.push({path:f.path,text:await decode(await f.h.getFile())})}
+      catch{skipped.push(f.path)}
+    }
+    const refs={};
+    for(const t of texts.filter(t=>/\.(html?|css)$/i.test(t.path)))
+      mapRefs(t.text,v=>{const p=resolve(t.path,v);if(p)(refs[p]??=new Set).add(t.path);return v});
+    const taken=new Set(files.map(f=>f.path.toLowerCase()));
+    for(const f of files.filter(f=>/\.(jpe?g|png)$/i.test(f.path))){
+      say('Testing '+f.path);
+      try{
+        const file=await f.h.getFile();
+        const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});
+        const max=+$('width').value,s=max&&bmp.width>max?max/bmp.width:1;
+        const c=document.createElement('canvas');
+        c.width=Math.round(bmp.width*s);c.height=Math.max(1,Math.round(bmp.height*s));
+        c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+        const blob=await new Promise(r=>c.toBlob(r,'image/webp',$('quality').value/100));
+        const stem=f.path.replace(/\.[^.]+$/,'');
+        let target=stem+'.webp';
+        for(let i=2;taken.has(target.toLowerCase());i++)target=stem+'-'+i+'.webp';
+        const used=[...(refs[f.path]||[])];
+        const ok=used.length>0&&blob&&blob.type==='image/webp'&&blob.size<file.size;
+        if(ok)taken.add(target.toLowerCase());
+        images.push({path:f.path,file,blob,target,used,ok,dim:`${bmp.width}×${bmp.height} to ${c.width}×${c.height}`});
+        bmp.close();
+      }catch{skipped.push(f.path)}
+    }
+    draw();
+    say(`${images.filter(i=>i.ok).length} of ${images.length} images can be optimized. Click a name to compare.`+(skipped.length?'\nCould not read, so left alone: '+skipped.join(', '):''));
+  }catch(e){say('Scan stopped: '+e.message)}
+  controls.forEach(i=>$(i).disabled=false);
+  $('run').disabled=!images.some(i=>i.ok);
+}
+
+function draw(){
+  const t=$('table');t.innerHTML='<tr><th></th><th>Image</th><th>Pixels</th><th>File size</th><th>Used on</th></tr>';
+  for(const i of images){
+    const r=t.insertRow();
+    const box=Object.assign(document.createElement('input'),{type:'checkbox',checked:i.ok,disabled:!i.ok});
+    i.box=box;r.insertCell().append(box);
+    const b=Object.assign(document.createElement('button'),{className:'link',textContent:i.path,onclick:()=>compare(i)});
+    r.insertCell().append(b);
+    r.insertCell().textContent=i.dim;
+    r.insertCell().textContent=i.ok?`${kb(i.file.size)} to ${kb(i.blob.size)}`:kb(i.file.size)+(i.used.length?' (no saving, keep)':' (keep)');
+    r.insertCell().textContent=i.used.join(', ')||'No HTML or CSS reference found';
+  }
+}
+function compare(i){
+  $('pair').querySelectorAll('img').forEach(x=>URL.revokeObjectURL(x.src));
+  $('pair').innerHTML='';
+  for(const [label,b] of [['Original',i.file],['WebP',i.blob]]){
+    if(!b)continue;
+    const f=document.createElement('figure'),img=new Image();
+    img.src=URL.createObjectURL(b);img.alt=label;
+    f.append(img,Object.assign(document.createElement('figcaption'),{textContent:label+', '+kb(b.size)}));
+    $('pair').append(f);
+  }
+  $('view').showModal();
+}
+
+$('run').onclick=async()=>{
+  const chosen=images.filter(i=>i.ok&&i.box.checked);
+  if(!chosen.length||!confirm(`Optimize ${chosen.length} images and update their paths?`))return;
+  $('run').disabled=$('pick').disabled=$('undo').disabled=$('reset').disabled=true;
+  try{
+    const map=new Map(chosen.map(i=>[i.path,i.target]));
+    const edits=[];
+    for(const t of texts.filter(t=>/\.(html?|css)$/i.test(t.path))){
+      const now=await decode(await read(root,t.path));
+      const next=mapRefs(now,v=>{
+        const to=map.get(resolve(t.path,v));
+        if(!to)return v;
+        const [,base,tail]=v.match(/^([^?#]*)(.*)$/);
+        const name=to.split('/').pop();
+        return base.slice(0,base.lastIndexOf('/')+1)+(/[% ]/.test(base)?encodeURIComponent(name):name)+tail;
+      });
+      if(next!==now)edits.push({t,next});
+    }
+    const backupName=PREFIX+Date.now();
+    const backup=await root.getDirectoryHandle(backupName,{create:true});
+    const log={edited:edits.map(e=>e.t.path),created:chosen.map(i=>i.target),removed:[]};
+    say('Backing up…');
+    for(const p of [...log.edited,...map.keys()])await write(backup,p,await read(root,p));
+    const save=()=>write(backup,'undo-log.json',JSON.stringify(log));
+    await save();
+    for(const i of chosen){say('Saving '+i.target);await write(root,i.target,i.blob)}
+    for(const e of edits){await write(root,e.t.path,e.next);e.t.text=e.next}
+    // Remove an original only if no text file mentions its name any more
+    const kept=[];
+    for(const i of chosen){
+      const name=i.path.split('/').pop();
+      if(texts.some(t=>t.text.includes(name)||t.text.includes(encodeURI(name)))){kept.push(i.path);continue}
+      log.removed.push(i.path);await save();
+      await remove(root,i.path);
+    }
+    const saved=chosen.reduce((n,i)=>n+i.file.size-i.blob.size,0);
+    images=[];$('table').innerHTML='';
+    say(`Done. ${chosen.length} images optimized, ${kb(saved)} smaller. Updated ${edits.length} files.\nBackup: ${backupName}`+(kept.length?'\nStill mentioned somewhere, so also left in place (please check): '+kept.join(', '):'')+'\nOpen your pages and check them before you publish.');
+  }catch(e){say('Stopped: '+e.message+'\nPress Undo last run to restore your files.')}
+  $('pick').disabled=$('undo').disabled=$('reset').disabled=false;
+};
+
+// Clears the screen and settings. Files on disk are not touched.
+const intro=$('status').textContent;
+$('reset').onclick=()=>{
+  root=null;images=[];texts=[];
+  $('table').innerHTML='';
+  $('width').value='1920';$('quality').value=80;$('qv').value=80;
+  $('run').disabled=$('undo').disabled=true;
+  say(intro);
+};
+
+$('undo').onclick=async()=>{
+  try{
+    const names=[];
+    for await(const [n,h] of root.entries())if(h.kind==='directory'&&n.startsWith(PREFIX))names.push(n);
+    const name=names.sort().pop();
+    if(!name)return say('No backup found in this folder.');
+    if(!confirm('Restore '+name+'? Later edits to those HTML and CSS files will be lost.'))return;
+    const backup=await root.getDirectoryHandle(name);
+    const log=JSON.parse(await (await read(backup,'undo-log.json')).text());
+    for(const p of [...log.edited,...log.removed])await write(root,p,await read(backup,p));
+    for(const p of log.created)try{await remove(root,p)}catch{}
+    await root.removeEntry(name,{recursive:true});
+    await scan();say('Restored your files from before the last run.');
+  }catch(e){say('Could not undo: '+e.message)}
+};
+</script>
+</body></html>
