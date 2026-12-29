@@ -51,6 +51,13 @@ header{justify-content:center}
 /* The X in the top right corner of the compare window */
 #view .x{position:absolute;top:8px;right:8px;width:40px;padding:0;font-size:24px;border:0}
 #view .row:first-of-type{padding:0 44px}
+/* The button that does the work is green */
+#run{background:#0f7a4f;border-color:#0f7a4f;color:#fff}
+/* Progress strip: change height for thickness. The mask cuts it into segments. */
+#bar{height:6px;margin-top:8px;background:#d5dde6;-webkit-mask:repeating-linear-gradient(90deg,#000 0 14px,transparent 14px 17px);mask:repeating-linear-gradient(90deg,#000 0 14px,transparent 14px 17px)}
+#bar div{height:100%;background:linear-gradient(90deg,#1463d8,#f28c28);clip-path:inset(0 100% 0 0);transition:clip-path .2s}
+/* Keep the strip’s space when it is not running, so the text below never jumps */
+#bar[hidden]{display:block;visibility:hidden}
 </style></head><body>
 <div class="body">
 <div class="logo-header">
@@ -63,14 +70,15 @@ header{justify-content:center}
 <button id="pick" class="main"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4,20q-0.82,0-1.41-0.59T2,18V6Q2,5.18 2.59,4.59T4,4h6l2,2h8q0.83,0 1.41,0.59Q22,7.18 22,8H11.18l-2-2H4V18l2.4-8H23.5l-2.57,8.57q-0.2,0.65-0.74,1.04T19,20H4Zm2.1-2H19l1.8-6H7.9L6.1,18Zm0,0l1.8-6L6.1,18ZM4,8V6V8Z"/></svg>Choose site folder</button>
 <button id="files" class="main">Choose images</button>
 <input id="input" type="file" accept=".jpg,.jpeg,.png" multiple hidden>
-<button id="run" class="main" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>Optimize ticked</button>
+<button id="run" class="main" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>Optimize</button>
 <button id="undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7,19V17h7.1q1.57,0 2.74-1T18,13.5T16.84,11T14.1,10H7.8l2.6,2.6L9,14L4,9L9,4l1.4,1.4L7.8,8h6.3q2.43,0 4.16,1.57T20,13.5t-1.74,3.93Q16.53,19 14.1,19H7Z"/></svg>Undo last run</button>
 <button id="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13,15.75v-1.5h4v1.5H13ZM14.5,21V19.75H13v-1.5h1.5V17H16v4H14.5ZM17,19.75v-1.5h4v1.5H17ZM18,17V13h1.5v1.25H21v1.5H19.5V17H18Zm2.78-7H18.7q-0.65-2.2-2.47-3.6T12,5Q9.08,5 7.04,7.04T5,12q0,1.8 0.81,3.3T8,17.75V15h2v6H4V19H6.35Q4.8,17.75 3.9,15.94T3,12q0-1.88 0.71-3.51T5.64,5.64Q6.85,4.42 8.49,3.71T12,3q3.23,0 5.66,1.99Q20.1,6.97 20.78,10Z"/></svg>Reset</button>
 </header>
 </div>
 <main>
 <div id="drop">Drag your website folder or single JPG and PNG images here.<br>A folder updates your site. Single images are downloaded as WebP.</div>
-<p id="status">Choose a copy of your website folder. JPG and PNG images are converted to WebP. Nothing changes until you press Optimize ticked. Works in Chrome and Edge on a computer.</p>
+<div id="bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" hidden><div></div></div>
+<p id="status">Choose a copy of your website folder. JPG and PNG images are converted to WebP. Nothing changes until you press Optimize. Works in Chrome and Edge on a computer.</p>
 <div class="scroll"><table id="table"></table></div>
 </main>
 <footer><p><strong>Quick settings.</strong> <b>Max width</b> is the widest an image can be, in pixels. Wider images are shrunk in proportion, and smaller ones are never enlarged. Try 1920 for full-width banners, 1200 for large content photos and 800 for gallery images. It applies to every image in the folder. <b>Keep dimensions</b> leaves width and height as they are and only compresses. <b>Quality</b> (50 to 95): higher looks closer to the original but makes a bigger file.</p>
@@ -309,6 +317,13 @@ const PREFIX='_originals_';
 let root,images=[],texts=[];
 // say() shows a message on the page. kb() turns bytes into KB or MB.
 const say=t=>$('status').textContent=t;
+// progress(3,10) fills 30% of the strip. progress() with nothing hides it.
+function progress(done,total){
+  $('bar').hidden=!total;
+  const percent=total?Math.round(done/total*100):0;
+  $('bar').setAttribute('aria-valuenow',percent);
+  $('bar').firstElementChild.style.clipPath=`inset(0 ${100-percent}% 0 0)`;
+}
 const kb=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.ceil(n/1024)+' KB';
 // When the slider moves, show its number in the box
 $('quality').oninput=e=>$('qv').value=e.target.value;
@@ -420,7 +435,9 @@ async function loadFiles(list){
   lock(true);
   root=null;loose=list;images=[];texts=[];
   const skipped=[],names=new Set();
+  let done=0;
   for(const file of list){
+    progress(done++,list.length);
     say('Testing '+file.name);
     try{
       const {blob,dim}=await encode(file);
@@ -435,6 +452,7 @@ async function loadFiles(list){
   draw();
   runLabel('Download ticked');
   say(`Ready. Click a name to compare, then press Download ticked.`+(skipped.length?'\nCould not read: '+skipped.join(', '):''));
+  progress();
   lock(false);
   $('undo').disabled=true;
   $('run').disabled=!images.some(i=>i.ok);
@@ -462,7 +480,9 @@ $('vq').onchange=async()=>{
   $('quality').value=$('qv').value=q;
   $('run').disabled=true;
   // Do the open image first, so you see it straight away
+  let done=0;
   for(const i of [current,...list.filter(x=>x!==current)]){
+    progress(done++,list.length);
     const {blob}=await encode(i.file,q).catch(()=>({}));
     // Stop if the slider moved again or the list was rebuilt
     if(turn!==latest||images!==list)return;
@@ -479,6 +499,7 @@ $('vq').onchange=async()=>{
       figure.querySelector('figcaption').textContent='WebP, '+kb(blob.size);
     }
   }
+  progress();
   $('run').disabled=!list.some(x=>x.ok);
 };
 
@@ -487,7 +508,7 @@ const redo=()=>{if(root)scan();else if(loose.length)loadFiles(loose)};
 
 // ---- SCANNING (changes nothing on your computer) ----
 async function scan(){
-  loose=[];runLabel('Optimize ticked');
+  loose=[];runLabel('Optimize');
   const controls=['files','pick','run','undo','reset','width','quality','qv'];
   controls.forEach(i=>$(i).disabled=true);
   try{
@@ -505,7 +526,10 @@ async function scan(){
       mapRefs(t.text,v=>{const p=resolve(t.path,v);if(p)(refs[p]??=new Set).add(t.path);return v});
     // Step 3: make a test WebP of each image to see how much it saves
     const taken=new Set(files.map(f=>f.path.toLowerCase()));
-    for(const f of files.filter(f=>/\.(jpe?g|png)$/i.test(f.path))){
+    const pictures=files.filter(f=>/\.(jpe?g|png)$/i.test(f.path));
+    let done=0;
+    for(const f of pictures){
+      progress(done++,pictures.length);
       say('Testing '+f.path);
       try{
         const file=await f.h.getFile();
@@ -523,6 +547,7 @@ async function scan(){
     draw();
     say(`${images.filter(i=>i.ok).length} of ${images.length} images can be optimized. Click a name to compare.`+(skipped.length?'\nCould not read, so left alone: '+skipped.join(', '):''));
   }catch(e){say('Scan stopped: '+e.message)}
+  progress();
   controls.forEach(i=>$(i).disabled=false);
   $('run').disabled=!images.some(i=>i.ok);
 }
@@ -609,26 +634,34 @@ $('run').onclick=async()=>{
     const backup=await root.getDirectoryHandle(backupName,{create:true});
     const log={edited:edits.map(e=>e.t.path),created:chosen.map(i=>i.target),removed:[]};
     say('Backing up…');
-    for(const p of [...log.edited,...map.keys()])await write(backup,p,await read(root,p));
+    const copies=[...log.edited,...map.keys()];
+    const steps=copies.length+chosen.length*2;
+    let done=0;
+    progress(done,steps);
+    for(const p of copies){await write(backup,p,await read(root,p));progress(++done,steps)}
     const save=()=>write(backup,'undo-log.json',JSON.stringify(log));
     await save();
     // Now save the WebP images and the updated pages
     for(const i of chosen){
       say('Saving '+i.target);await write(root,i.target,i.blob);
+      progress(++done,steps);
     }
     for(const e of edits){await write(root,e.t.path,e.next);e.t.text=e.next}
     // Remove an original only if no text file mentions its name any more
     const kept=[];
     for(const i of chosen){
+      progress(++done,steps);
       const name=i.path.split('/').pop();
-      if(texts.some(t=>t.text.includes(name)||t.text.includes(encodeURI(name)))){kept.push(i.path);continue}
+      const found=texts.filter(t=>t.text.includes(name)||t.text.includes(encodeURI(name))).map(t=>t.path);
+      if(found.length){kept.push(`• ${i.path} (name found in ${found.join(', ')})`);continue}
       log.removed.push(i.path);await save();
       await remove(root,i.path);
     }
     const saved=chosen.reduce((n,i)=>n+i.file.size-i.blob.size,0);
     images=[];$('table').innerHTML='';
-    say(`Done. ${chosen.length} images optimized, ${kb(saved)} smaller. Updated ${edits.length} files.\nBackup: ${backupName}`+(kept.length?'\nStill mentioned somewhere, so also left in place (please check): '+kept.join(', '):'')+'\nOpen your pages and check them before you publish.');
+    say(`Done. ${chosen.length} images optimized, ${kb(saved)} smaller. Updated ${edits.length} files.\nBackup: ${backupName}`+(kept.length?'\n\nThese were converted to WebP, but the old files were not removed, because their names still appear in your site. You can change them by hand:\n'+kept.join('\n'):'')+'\nOpen your pages and check them before you publish.');
   }catch(e){say('Stopped: '+e.message+'\nPress Undo last run to restore your files.')}
+  progress();
   $('pick').disabled=$('undo').disabled=$('reset').disabled=$('files').disabled=false;
 };
 
@@ -637,7 +670,7 @@ $('run').onclick=async()=>{
 const intro=$('status').textContent;
 $('reset').onclick=()=>{
   root=null;images=[];texts=[];loose=[];
-  runLabel('Optimize ticked');
+  runLabel('Optimize');
   $('table').innerHTML='';
   $('width').value='1920';$('quality').value=80;$('qv').value=80;
   $('run').disabled=$('undo').disabled=true;
