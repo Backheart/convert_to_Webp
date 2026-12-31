@@ -469,8 +469,8 @@ async function loadFiles(list){
     }catch{skipped.push(file.name)}
   }
   draw();
-  runLabel('Download ticked');
-  say(`Ready. Click a name to compare, then press Download ticked.`+(skipped.length?'\nCould not read: '+skipped.join(', '):''));
+  runLabel('Download');
+  say(`Ready. Click a name to compare, then press Download.`+(skipped.length?'\nCould not read: '+skipped.join(', '):''));
   progress();
   lock(false);
   $('undo').disabled=true;
