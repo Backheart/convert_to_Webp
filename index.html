@@ -535,7 +535,7 @@ async function scan(){
     // Step 1: list the files and read the text ones
     const files=await walk(root);
     texts=[];images=[];const skipped=[];
-    for(const f of files.filter(f=>/\.(html?|css|js|mjs|json|md|xml|svg|php|webmanifest)$/i.test(f.path))){
+    for(const f of files.filter(f=>/\.(html?|css|scss|sass|less|js|mjs|cjs|jsx|ts|tsx|vue|svelte|astro|json|md|mdx|yml|yaml|toml|xml|svg|php|py|webmanifest)$/i.test(f.path))){
       try{texts.push({path:f.path,text:await decode(await f.h.getFile())})}
       catch{skipped.push(f.path)}
     }
